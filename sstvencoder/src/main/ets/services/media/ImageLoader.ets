@@ -66,7 +66,7 @@ export class ImageLoader {
   static async loadFromPath(path: string): Promise<RgbaPixelImage> {
     let file: OpenImageFile | null = null;
     try {
-      const opened = fs.openSync(path, fs.OpenMode.READ_ONLY);
+      const opened: fs.File = await fs.open(path, fs.OpenMode.READ_ONLY);
       file = new OpenImageFile(opened.fd);
       const imageSource = image.createImageSource(file.fd);
       const pixelMap = await imageSource.createPixelMap();
@@ -77,7 +77,7 @@ export class ImageLoader {
     } finally {
       if (file !== null) {
         try {
-          fs.closeSync(file.fd);
+          await fs.close(file.fd);
         } catch (_ignore) {
         }
       }
