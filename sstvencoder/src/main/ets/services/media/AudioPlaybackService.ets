@@ -56,7 +56,7 @@ class TempPlaybackPcmWriter implements StreamingEncodeCallbacks {
       view.setInt16(i * 2, pcm[i], true);
     }
     try {
-      fs.writeSync(this.fd, pcmBytes);
+      await fs.write(this.fd, pcmBytes);
     } catch (error) {
       const message = (error as Error).message;
       throw new Error(`Failed to write playback PCM: ${message}`);
@@ -154,7 +154,7 @@ export class AudioPlaybackService {
     const tempFilePath = createTempPlaybackPath(context);
     let tempFile: PlaybackTempFile | null = null;
     try {
-      const opened = fs.openSync(tempFilePath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+      const opened: fs.File = await fs.open(tempFilePath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
       tempFile = new PlaybackTempFile(opened.fd);
       const writer = new TempPlaybackPcmWriter(tempFile.fd);
       await streamEncodeSstv(image, mode, writer, sampleRate);
@@ -165,7 +165,7 @@ export class AudioPlaybackService {
     } finally {
       if (tempFile !== null) {
         try {
-          fs.closeSync(tempFile.fd);
+          await fs.close(tempFile.fd);
         } catch (_ignore) {
         }
       }

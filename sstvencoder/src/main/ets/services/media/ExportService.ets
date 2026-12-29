@@ -47,7 +47,7 @@ class TempPcmWriter implements StreamingEncodeCallbacks {
       view.setInt16(i * 2, pcm[i], true);
     }
     try {
-      fs.writeSync(this.fd, pcmBytes);
+      await fs.write(this.fd, pcmBytes);
     } catch (error) {
       const message = (error as Error).message;
       throw new Error(`Failed to write PCM chunk: ${message}`);
@@ -150,12 +150,12 @@ function createTempPcmPath(context: common.UIAbilityContext): string {
   return `${baseDir}/sstv_export_${suffix}.pcm`;
 }
 
-function copyFileContents(sourceFd: number, targetFd: number): void {
+async function copyFileContents(sourceFd: number, targetFd: number): Promise<void> {
   const buffer = new ArrayBuffer(64 * 1024);
   while (true) {
-    let bytesRead = 0;
+    let bytesRead: number = 0;
     try {
-      bytesRead = fs.readSync(sourceFd, buffer);
+      bytesRead = await fs.read(sourceFd, buffer);
     } catch (error) {
       const message = (error as Error).message;
       throw new Error(`Failed to read PCM temp file: ${message}`);
@@ -165,7 +165,7 @@ function copyFileContents(sourceFd: number, targetFd: number): void {
     }
     if (bytesRead === buffer.byteLength) {
       try {
-        fs.writeSync(targetFd, buffer);
+        await fs.write(targetFd, buffer);
       } catch (error) {
         const message = (error as Error).message;
         throw new Error(`Failed to write WAV data: ${message}`);
@@ -174,7 +174,7 @@ function copyFileContents(sourceFd: number, targetFd: number): void {
     }
     const chunk = buffer.slice(0, bytesRead);
     try {
-      fs.writeSync(targetFd, chunk);
+      await fs.write(targetFd, chunk);
     } catch (error) {
       const message = (error as Error).message;
       throw new Error(`Failed to write WAV data: ${message}`);
@@ -204,44 +204,44 @@ export class ExportService {
     let sourceFile: ExportFileHandle | null = null;
     let targetFile: ExportFileHandle | null = null;
     try {
-      const openedTemp = fs.openSync(tempPcmPath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+      const openedTemp: fs.File = await fs.open(tempPcmPath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
       tempFile = new ExportFileHandle(openedTemp.fd);
       const pcmWriter = new TempPcmWriter(tempFile.fd);
       await streamEncodeSstv(transformedImage, request.mode, pcmWriter);
-      fs.closeSync(tempFile.fd);
+      await fs.close(tempFile.fd);
       tempFile = null;
 
-      const openedTarget = fs.openSync(targetPath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+      const openedTarget: fs.File = await fs.open(targetPath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
       targetFile = new ExportFileHandle(openedTarget.fd);
-      fs.writeSync(targetFile.fd, createWaveHeaderBuffer(44100, pcmWriter.getByteLength()));
+      await fs.write(targetFile.fd, createWaveHeaderBuffer(44100, pcmWriter.getByteLength()));
 
-      const openedSource = fs.openSync(tempPcmPath, fs.OpenMode.READ_ONLY);
+      const openedSource: fs.File = await fs.open(tempPcmPath, fs.OpenMode.READ_ONLY);
       sourceFile = new ExportFileHandle(openedSource.fd);
-      copyFileContents(sourceFile.fd, targetFile.fd);
+      await copyFileContents(sourceFile.fd, targetFile.fd);
     } catch (error) {
       const message = (error as Error).message;
       throw new Error(`Failed to export wave file: ${message}`);
     } finally {
       if (sourceFile !== null) {
         try {
-          fs.closeSync(sourceFile.fd);
+          await fs.close(sourceFile.fd);
         } catch (_ignore) {
         }
       }
       if (targetFile !== null) {
         try {
-          fs.closeSync(targetFile.fd);
+          await fs.close(targetFile.fd);
         } catch (_ignore) {
         }
       }
       if (tempFile !== null) {
         try {
-          fs.closeSync(tempFile.fd);
+          await fs.close(tempFile.fd);
         } catch (_ignore) {
         }
       }
       try {
-        fs.unlinkSync(tempPcmPath);
+        await fs.unlink(tempPcmPath);
       } catch (_ignore) {
       }
     }
